@@ -4,10 +4,14 @@
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <title>🏠🔑THE LAST HOUSEMATES</title>
+        <link rel="preconnect" href="https://fonts.googleapis.com">
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@100;300;400;500;700;900&display=swap" rel="stylesheet">
 
         <style>
         *{
             box-sizing: border-box;
+            font-family: inherit;
         }
 
         /* html, body{
@@ -30,10 +34,21 @@
             padding-bottom:env(safe-area-inset-bottom);
         }
         body {
-            font-family: 'Segoe UI';
+            /* Roboto across the entire UI; universal selector and form controls inherit this */
+            font-family: "Roboto", Arial, sans-serif;
             background: #0f172a;
             color: white;
             margin: 0;
+        }
+
+        /* Keep native form controls consistent with the rest of the UI */
+        button,
+        input,
+        select,
+        textarea,
+        optgroup,
+        option {
+            font: inherit;
         }
 
         header {
@@ -2341,6 +2356,46 @@
         .mini-answer-wrong { animation: miniWrongBlink .45s ease; }
         .mini-answer-correct { animation: miniCorrectFlash .45s ease; }
 
+
+
+/* iPad Edge: force black text on in-game buttons */
+button,
+button * {
+    color: #111111 !important;
+    -webkit-text-fill-color: #111111 !important;
+}
+
+/* Keep welcome / player setup modal buttons white by default */
+.name-modal button,
+.name-modal button * {
+    color: #ffffff !important;
+    -webkit-text-fill-color: #ffffff !important;
+}
+
+/* The Start Game button is the only black-text button in the welcome modal */
+.name-modal .start-game-btn,
+.name-modal .start-game-btn * {
+    color: #111111 !important;
+    -webkit-text-fill-color: #111111 !important;
+}
+
+/* Mobile bottom navigation: white labels/icons, except Ganti Hari text */
+@media (max-width: 768px) {
+    .mobile-bottom-nav button,
+    .mobile-bottom-nav button div,
+    .mobile-bottom-nav button span {
+        color: #ffffff !important;
+        -webkit-text-fill-color: #ffffff !important;
+    }
+
+    .mobile-bottom-nav #nextBtnMobile,
+    .mobile-bottom-nav #nextBtnMobile div,
+    .mobile-bottom-nav #nextBtnMobile span {
+        color: #111111 !important;
+        -webkit-text-fill-color: #111111 !important;
+    }
+}
+
 </style>
     </head>
 
@@ -4236,154 +4291,114 @@
             }
 
             function evaluatePleaDecision(pleader, decisionMaker, type = "boss"){
-                const options =
-                    type === "amnesty"
-                        ? AMNESTY_PLEA_OPTIONS
-                        : PLEA_OPTIONS;
-
-                if(!Array.isArray(options) || !options.length){
-                    return null;
-                }
+                const options = type === "amnesty" ? AMNESTY_PLEA_OPTIONS : PLEA_OPTIONS;
+                if(!Array.isArray(options) || !options.length) return null;
 
                 const p = getAIProfile(pleader);
-
-                const decisionMakers =
-                    Array.isArray(decisionMaker)
-                        ? decisionMaker.filter(Boolean)
-                        : [decisionMaker].filter(Boolean);
-
-                const relationValues =
-                    decisionMakers.map(dm =>
-                        aiSafeNumber(relation[dm]?.[pleader])
-                    );
-
-                const relationScore =
-                    relationValues.length
-                        ? relationValues.reduce((a,b)=>a+b,0) /
-                          relationValues.length
-                        : 0;
-
-                // PHASE 3B:
-                // NPC tidak hanya memilih plea berdasarkan dirinya sendiri.
-                // Ia juga membaca tipe orang yang sedang mendengarkan.
-                const decisionMakerProfiles =
-                    decisionMakers.map(dm => getAIProfile(dm));
-
+                const decisionMakers = Array.isArray(decisionMaker)
+                    ? decisionMaker.filter(Boolean)
+                    : [decisionMaker].filter(Boolean);
+                const relationValues = decisionMakers.map(dm => aiSafeNumber(relation[dm]?.[pleader]));
+                const relationScore = relationValues.length
+                    ? relationValues.reduce((a,b)=>a+b,0) / relationValues.length : 0;
+                const decisionMakerProfiles = decisionMakers.map(dm => getAIProfile(dm));
+                const avgProfile = key => decisionMakerProfiles.length
+                    ? decisionMakerProfiles.reduce((sum, profile)=>sum + aiSafeNumber(profile[key]), 0) / decisionMakerProfiles.length
+                    : 0;
                 const audienceProfile = {
-                    charisma: decisionMakerProfiles.length
-                        ? decisionMakerProfiles.reduce((s,p)=>s + aiSafeNumber(p.charisma),0) / decisionMakerProfiles.length
-                        : 0,
-                    wisdom: decisionMakerProfiles.length
-                        ? decisionMakerProfiles.reduce((s,p)=>s + aiSafeNumber(p.wisdom),0) / decisionMakerProfiles.length
-                        : 0,
-                    patience: decisionMakerProfiles.length
-                        ? decisionMakerProfiles.reduce((s,p)=>s + aiSafeNumber(p.patience),0) / decisionMakerProfiles.length
-                        : 0,
-                    emotionality: decisionMakerProfiles.length
-                        ? decisionMakerProfiles.reduce((s,p)=>s + aiSafeNumber(p.emotionality),0) / decisionMakerProfiles.length
-                        : 0,
-                    ambition: decisionMakerProfiles.length
-                        ? decisionMakerProfiles.reduce((s,p)=>s + aiSafeNumber(p.ambition),0) / decisionMakerProfiles.length
-                        : 0,
-                    strategy: decisionMakerProfiles.length
-                        ? decisionMakerProfiles.reduce((s,p)=>s + aiSafeNumber(p.strategy),0) / decisionMakerProfiles.length
-                        : 0
+                    charisma: avgProfile("charisma"), wisdom: avgProfile("wisdom"),
+                    patience: avgProfile("patience"), emotionality: avgProfile("emotionality"),
+                    ambition: avgProfile("ambition"), strategy: avgProfile("strategy")
                 };
+
+                // Ambil konteks bottom group yang sedang membuat permohonan.
+                let bottomGroup = [];
+                if(type === "boss"){
+                    bottomGroup = Array.isArray(extraditionState?.bottom3) ? [...extraditionState.bottom3] : [];
+                    if(!bottomGroup.length && Array.isArray(chaosState?.bottom4)) bottomGroup = [...chaosState.bottom4];
+                }else if(type === "key"){
+                    bottomGroup = Array.isArray(extraditionState?.bottom2) ? [...extraditionState.bottom2] : [];
+                    if(!bottomGroup.length && Array.isArray(chaosState?.bottom2)) bottomGroup = [...chaosState.bottom2];
+                }
+                bottomGroup = [...new Set(bottomGroup)].filter(name => name && name !== pleader && status[name] !== "KELUAR");
+                const peerRelations = bottomGroup.map(name => aiSafeNumber(relation[pleader]?.[name]));
+                const strongestPeerRelation = peerRelations.length ? Math.max(...peerRelations) : 0;
+                const positivePeerCount = peerRelations.filter(value => value >= 20).length;
+                const closePeerCount = peerRelations.filter(value => value >= 35).length;
+
+                // Pride memakai atribut AI yang sudah ada; tidak menambah trait baru.
+                const pride = aiSafeNumber(p.strategy) * 0.45
+                    + aiSafeNumber(p.aggression) * 0.35
+                    + aiSafeNumber(p.leadership) * 0.20
+                    - aiSafeNumber(p.emotionality) * 0.10;
 
                 const scored = options.map(option=>{
                     let score = aiSafeNumber(option.score);
 
-                    if(option.id === "save_me"){
-                        score += p.ambition * 0.20;
-                        score += p.emotionality * 0.08;
-                        score += relationScore * 0.10;
-                    }
-
-                    if(option.id === "save_other"){
-                        score += p.wisdom * 0.15;
-                        score += p.patience * 0.12;
-                    }
-
-                    if(option.id === "heart"){
-                        score += p.charisma * 0.18;
-                        score += p.social * 0.10;
-                        score += audienceProfile.emotionality * 0.08;
-                        score += audienceProfile.charisma * 0.06;
-                    }
-
-                    if(option.id === "save_me"){
-                        score += audienceProfile.ambition * 0.07;
-                        score += audienceProfile.patience * 0.03;
-                    }
-
-                    if(option.id === "save_other"){
-                        score += audienceProfile.wisdom * 0.08;
-                        score += audienceProfile.patience * 0.06;
-                    }
-
-                    if(
-                        option.id === "no_plea" ||
-                        option.id === "silent"
-                    ){
-                        score += p.patience * 0.16;
-                        score += p.strategy * 0.05;
-                        score += audienceProfile.strategy * 0.04;
-                        score += audienceProfile.patience * 0.04;
-                    }
-
                     if(type === "amnesty"){
-                        score += p.wisdom * 0.10;
-                        score += relationScore * 0.08;
+                        // Pertahankan karakter dasar pilihan Amnesty yang sudah ada.
+                        if(option.id === "redeem") score += p.ambition * 0.20 + p.emotionality * 0.08;
+                        if(option.id === "unfinished") score += p.strategy * 0.12 + p.ambition * 0.10;
+                        if(option.id === "support") score += p.social * 0.16 + p.charisma * 0.10;
+                        if(option.id === "respect") score += p.wisdom * 0.10 + relationScore * 0.08;
+                        if(option.id === "silent") score += p.patience * 0.16 + p.strategy * 0.05;
+                        score += audienceProfile.wisdom * 0.04 + audienceProfile.patience * 0.04;
+                    }else{
+                        if(option.id === "save_me"){
+                            // Memohon diri sendiri kuat hanya jika relasi dengan pemegang jabatan baik.
+                            score += Math.max(-4, Math.min(5, (relationScore - 5) * 0.11));
+                            if(relationScore >= 35) score += 2.2;
+                            if(relationScore <= -10) score -= 2.0;
+                            score += p.ambition * 0.10 + p.emotionality * 0.04;
+                        }
+                        if(option.id === "save_other"){
+                            // Teman dekat di bottom group mendorong NPC mengutamakan orang lain.
+                            score += p.wisdom * 0.10 + p.patience * 0.07;
+                            score += Math.max(0, Math.min(5, (strongestPeerRelation - 10) * 0.12));
+                            score += positivePeerCount * 0.65 + closePeerCount * 0.75;
+                            if(strongestPeerRelation >= 35) score += 1.5;
+                        }
+                        if(option.id === "heart"){
+                            score += p.charisma * 0.14 + p.social * 0.08;
+                            score += audienceProfile.emotionality * 0.05 + audienceProfile.charisma * 0.04;
+                            score += Math.max(0, Math.min(2, (relationScore + 5) * 0.035));
+                        }
+                        if(option.id === "no_plea"){
+                            // NPC strategis/keras kepala dapat memilih menjaga gengsi.
+                            score += Math.max(-1, Math.min(6, pride * 0.22));
+                            if(pride >= 6) score += 2.4;
+                            if(relationScore < 10 && pride >= 6) score += 2.0;
+                            else if(relationScore < 5) score += 1.8;
+                            if(relationScore >= 40) score -= 1.2;
+                            score += audienceProfile.strategy * 0.025;
+                        }
                     }
-
-                    return {
-                        ...option,
-                        aiScore: score
-                    };
+                    return {...option, aiScore: score};
                 });
 
                 scored.sort((a,b)=>{
-                    if(b.aiScore !== a.aiScore){
-                        return b.aiScore - a.aiScore;
-                    }
-                    return aiDeterministicTieBreak(
-                        pleader,
-                        a.id,
-                        {type:`PLEA_${type}`}
-                    ) -
-                    aiDeterministicTieBreak(
-                        pleader,
-                        b.id,
-                        {type:`PLEA_${type}`}
-                    );
+                    if(b.aiScore !== a.aiScore) return b.aiScore - a.aiScore;
+                    return aiDeterministicTieBreak(pleader, a.id, {type:`PLEA_${type}`})
+                        - aiDeterministicTieBreak(pleader, b.id, {type:`PLEA_${type}`});
                 });
 
                 const chosen = scored[0];
-
                 aiDecisionHistory.push({
-                    day: dayCount,
-                    week: Math.ceil(dayCount / 7),
-                    timestamp: Date.now(),
-                    actor: pleader,
-                    decision:`PLEA_${type}`,
-                    target: decisionMaker,
-                    choice: chosen.id,
-                    score: chosen.aiScore,
+                    day: dayCount, week: Math.ceil(dayCount / 7), timestamp: Date.now(),
+                    actor: pleader, decision:`PLEA_${type}`, target: decisionMaker,
+                    choice: chosen.id, score: chosen.aiScore,
                     reasons:[
                         `Relasi dengan ${Array.isArray(decisionMaker) ? decisionMaker.join(", ") : decisionMaker}: ${relationScore}`,
+                        `Relasi terdekat dengan bottom group: ${strongestPeerRelation}`,
+                        `Teman dekat di bottom group: ${closePeerCount}`,
+                        `Pride: ${pride.toFixed(1)}`,
                         `Trait: ${traitsMap[pleader] || "Unknown"}`,
-                        `Personality: ${subTraitMap[pleader] || "Unknown"}`,
-                        `Plea disesuaikan dengan profil decision-maker`
+                        `Personality: ${subTraitMap[pleader] || "Unknown"}`
                     ]
                 });
-
                 if(AI_DECISION_DEBUG){
-                    log(
-                        `🧠 PLEA ${pleader} → ${decisionMaker}: ` +
-                        `"${chosen.text}"`
-                    );
+                    log(`🧠 PLEA ${pleader} → ${Array.isArray(decisionMaker) ? decisionMaker.join(", ") : decisionMaker}: "${chosen.text}"`);
                 }
-
                 return chosen;
             }
 
@@ -11898,11 +11913,18 @@
                     });
                     names.forEach(p=>{
 
+                        const professionSeed = getProfessionPublicImageSeed(p);
+
+                        // Terapkan bonus Public Image berdasarkan profesi untuk
+                        // PLAYER maupun NPC. Pada save lama, beberapa NPC sudah
+                        // memiliki nilai 0 sebelum jobMap selesai terbentuk;
+                        // migrasikan nilai 0 tersebut agar profesi mereka ikut
+                        // mendapatkan seed awal. Nilai negatif/positif yang sudah
+                        // berkembang selama permainan tetap dipertahankan.
                         if(publicImage[p] == null){
-                            // Profesi yang memang punya exposure publik
-                            // mendapat public image awal.
-                            publicImage[p] =
-                                getProfessionPublicImageSeed(p);
+                            publicImage[p] = professionSeed;
+                        } else if(publicImage[p] === 0 && professionSeed > 0){
+                            publicImage[p] = professionSeed;
                         }
 
                     });
@@ -25750,9 +25772,9 @@
                 // Tetap tampilkan reaksi penghuni terhadap korban voting.
                 await applyChaosVotingReactions(eliminated);
 
-                // if(status[playerName] === "KELUAR"){
-                //     log("💥 Kamu tereliminasi lewat voting");
-                // }
+                if(status[playerName] === "KELUAR"){
+                    log("💥 Kamu tereliminasi lewat voting");
+                }
 
                 await runChaosKeyPleaAndWill();
             }
@@ -31278,16 +31300,99 @@
                 }
             }
             function resetGame(){
-                if(confirm("Yakin mau reset game?")){
-                    isResettingGame = true;
-                    localStorage.removeItem(SAVE_KEY);
-                    localStorage.removeItem("playerName");
-                    localStorage.removeItem("playerGender");
-                    localStorage.removeItem("comebackDone");
-                    location.reload();
+                // Gunakan dialog HTML sendiri agar konfirmasi reset konsisten
+                // di Edge iPad/iOS, yang terkadang tidak menampilkan window.confirm().
+                const existingDialog = document.getElementById("resetGameConfirm");
+                if(existingDialog){
+                    existingDialog.remove();
                 }
+
+                const overlay = document.createElement("div");
+                overlay.id = "resetGameConfirm";
+                overlay.style.cssText = [
+                    "position:fixed",
+                    "inset:0",
+                    "z-index:2147483647",
+                    "display:flex",
+                    "align-items:center",
+                    "justify-content:center",
+                    "padding:20px",
+                    "background:rgba(0,0,0,.72)",
+                    "font-family:Roboto,Arial,sans-serif",
+                    "box-sizing:border-box"
+                ].join(";");
+
+                const panel = document.createElement("div");
+                panel.style.cssText = [
+                    "width:100%",
+                    "max-width:360px",
+                    "padding:24px",
+                    "border-radius:16px",
+                    "background:#1f2937",
+                    "color:#fff",
+                    "box-shadow:0 12px 40px rgba(0,0,0,.4)",
+                    "text-align:center",
+                    "box-sizing:border-box"
+                ].join(";");
+
+                const title = document.createElement("div");
+                title.textContent = "🔄 Reset Game?";
+                title.style.cssText = "font-size:20px;font-weight:700;margin-bottom:12px;";
+
+                const message = document.createElement("div");
+                message.textContent = "Semua progress permainan saat ini akan dihapus. Kamu yakin ingin memulai dari awal?";
+                message.style.cssText = "font-size:14px;line-height:1.5;color:#d1d5db;margin-bottom:22px;";
+
+                const actions = document.createElement("div");
+                actions.style.cssText = "display:flex;gap:10px;justify-content:center;";
+
+                const cancelButton = document.createElement("button");
+                cancelButton.type = "button";
+                cancelButton.textContent = "Batal";
+                cancelButton.style.cssText = "flex:1;min-height:44px;border:1px solid #6b7280;border-radius:9px;background:#374151;color:#fff;font:inherit;font-weight:600;cursor:pointer;";
+                // Paksa warna teks putih agar tidak ditimpa aturan tombol global/browser.
+                cancelButton.style.setProperty("color", "#ffffff", "important");
+                cancelButton.style.setProperty("-webkit-text-fill-color", "#ffffff", "important");
+
+                const confirmButton = document.createElement("button");
+                confirmButton.type = "button";
+                confirmButton.textContent = "Ya, Reset";
+                confirmButton.style.cssText = "flex:1;min-height:44px;border:0;border-radius:9px;background:#dc2626;color:#fff;font:inherit;font-weight:700;cursor:pointer;";
+                confirmButton.style.setProperty("color", "#ffffff", "important");
+                confirmButton.style.setProperty("-webkit-text-fill-color", "#ffffff", "important");
+
+                cancelButton.addEventListener("click", function(){
+                    overlay.remove();
+                });
+
+                confirmButton.addEventListener("click", function(){
+                    isResettingGame = true;
+                    try {
+                        localStorage.removeItem(SAVE_KEY);
+                        localStorage.removeItem("playerName");
+                        localStorage.removeItem("playerGender");
+                        localStorage.removeItem("comebackDone");
+                    } catch(error) {
+                        console.error("Gagal menghapus data game:", error);
+                    }
+                    location.reload();
+                });
+
+                overlay.addEventListener("click", function(event){
+                    if(event.target === overlay){
+                        overlay.remove();
+                    }
+                });
+
+                actions.appendChild(cancelButton);
+                actions.appendChild(confirmButton);
+                panel.appendChild(title);
+                panel.appendChild(message);
+                panel.appendChild(actions);
+                overlay.appendChild(panel);
+                document.body.appendChild(overlay);
             }
-            function checkAbort(){
+                        function checkAbort(){
 
                 if(isResettingGame){
 
